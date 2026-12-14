@@ -32,21 +32,19 @@ jobs:
       - name: Build web app
         run: npm run build
 
-      - name: Install webOS CLI tools
-        run: |
-          npm install -g @webosose/ares-cli
-
       - name: Package IPK
         run: |
-          mkdir -p dist-package
+          VERSION=$(node -p "require('./appinfo.json').version")
+          APP_ID=$(node -p "require('./appinfo.json').id")
+          mkdir -p dist-package releases
           cp -r dist/* dist-package/
           cp appinfo.json dist-package/
           cp icon.png dist-package/ 2>/dev/null || true
           cp largeIcon.png dist-package/ 2>/dev/null || true
-          ares-package dist-package/ -o releases/ 2>/dev/null || {
-            mkdir -p releases
-            cd dist-package && zip -r ../releases/video.typetype.tv.webos_0.10.0_all.ipk . && cd ..
-          }
+          cd dist-package
+          zip -r "../releases/${APP_ID}_${VERSION}_all.ipk" .
+          cd ..
+          ls -la releases/
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
