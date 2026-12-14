@@ -3,14 +3,10 @@ name: Build webOS IPK
 on:
   push:
     branches: [main, master]
-    tags:
-      - 'v*'
-  pull_request:
-    branches: [main, master]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -33,6 +29,7 @@ jobs:
         run: npm run build
 
       - name: Package IPK
+        id: package
         run: |
           VERSION=$(node -p "require('./appinfo.json').version")
           APP_ID=$(node -p "require('./appinfo.json').id")
@@ -41,9 +38,12 @@ jobs:
           cp appinfo.json dist-package/
           cp icon.png dist-package/ 2>/dev/null || true
           cp largeIcon.png dist-package/ 2>/dev/null || true
+          IPK_NAME="${APP_ID}_${VERSION}_all.ipk"
           cd dist-package
-          zip -r "../releases/${APP_ID}_${VERSION}_all.ipk" .
+          zip -r "../releases/${IPK_NAME}" .
           cd ..
+          echo "ipk_file=releases/${IPK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           ls -la releases/
 
       - name: Upload artifact
@@ -52,9 +52,20 @@ jobs:
           name: typetype-webos-ipk
           path: releases/*.ipk
 
-      - name: Create release on tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: releases/*.ipk
+          tag_name: "build-${{ github.sha }}"
+          name: "TypeType TV v${{ steps.package.outputs.version }} (${{ github.sha }})"
+          body: |
+            ## TypeType TV for webOS v${{ steps.package.outputs.version }}
+
+            Built from commit `${{ github.sha }}` on `${{ github.ref_name }}`.
+
+            ### Install
+            ```sh
+            ares-install --device <device-name> ${{ steps.package.outputs.ipk_file }}
+            ```
+          files: ${{ steps.package.outputs.ipk_file }}
           generate_release_notes: true
+          make_latest: true
