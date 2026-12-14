@@ -1,0 +1,62 @@
+name: Build webOS IPK
+
+on:
+  push:
+    branches: [main, master]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build .ipk package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Install webOS CLI tools
+        run: |
+          npm install -g @webosose/ares-cli
+
+      - name: Package IPK
+        run: |
+          mkdir -p dist-package
+          cp -r dist/* dist-package/
+          cp appinfo.json dist-package/
+          cp icon.png dist-package/ 2>/dev/null || true
+          cp largeIcon.png dist-package/ 2>/dev/null || true
+          ares-package dist-package/ -o releases/ 2>/dev/null || {
+            mkdir -p releases
+            cd dist-package && zip -r ../releases/video.typetype.tv.webos_0.10.0_all.ipk . && cd ..
+          }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: typetype-webos-ipk
+          path: releases/*.ipk
+
+      - name: Create release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: releases/*.ipk
+          generate_release_notes: true

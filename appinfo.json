@@ -1,0 +1,21 @@
+{
+  "id": "video.typetype.tv.webos",
+  "version": "0.10.0",
+  "vendor": "TypeType",
+  "type": "web",
+  "main": "index.html",
+  "title": "TypeType TV",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "iconColor": "#1a1a2e",
+  "bgColor": "#0f0f1a",
+  "resolution": "1920x1080",
+  "transparent": false,
+  "disableBackHistoryAPI": true,
+  "trustLevel": "netcast",
+  "allowAudioCapture": false,
+  "allowVideoCapture": false,
+  "permissions": ["time", "activity"],
+  "webos6Plus": true,
+  "minOsVersion": "6.0"
+}
