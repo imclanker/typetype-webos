@@ -28,6 +28,9 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      - name: Install webOS CLI
+        run: npm install -g @webos-tools/cli
+
       - name: Package IPK
         id: package
         run: |
@@ -38,11 +41,14 @@ jobs:
           cp appinfo.json dist-package/
           cp icon.png dist-package/ 2>/dev/null || true
           cp largeIcon.png dist-package/ 2>/dev/null || true
-          IPK_NAME="${APP_ID}_${VERSION}_all.ipk"
-          cd dist-package
-          zip -r "../releases/${IPK_NAME}" .
-          cd ..
-          echo "ipk_file=releases/${IPK_NAME}" >> "$GITHUB_OUTPUT"
+          ares-package dist-package/ --no-minify -o releases/
+          IPK_FILE=$(ls releases/*.ipk 2>/dev/null | head -1)
+          if [ -z "$IPK_FILE" ]; then
+            echo "ares-package failed, trying manual ar archive fallback"
+            node scripts/package-ipk.mjs
+            IPK_FILE=$(ls releases/*.ipk 2>/dev/null | head -1)
+          fi
+          echo "ipk_file=${IPK_FILE}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           ls -la releases/
 

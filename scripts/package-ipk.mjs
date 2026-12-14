@@ -1,17 +1,42 @@
 #!/usr/bin/env node
 /**
  * Packages the built web app into a webOS .ipk file.
- * Falls back to a plain zip if ares-cli is not available.
+ *
+ * A webOS .ipk is a Unix `ar` archive (same structure as a Debian .deb) containing:
+ *   - debian-binary   (text file containing "2.0")
+ *   - control.tar.gz  (package metadata: control file)
+ *   - data.tar.gz     (the actual app files)
+ *
+ * This mirrors what `ares-package` from @webos-tools/cli produces.
  */
 import { execSync } from 'child_process'
-import { existsSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'fs'
+import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, rmSync } from 'fs'
 import { join } from 'path'
 
 const DIST = 'dist'
-const PKG_DIR = 'dist-package'
 const OUT_DIR = 'releases'
-const APP_ID = 'video.typetype.tv.webos'
+const TMP_DIR = '.ipk-tmp'
 
+function run(cmd: string, opts: { cwd?: string } = {}) {
+  execSync(cmd, { stdio: 'inherit', cwd: opts.cwd })
+}
+
+if (!existsSync(DIST)) {
+  console.error('dist/ not found. Run "npm run build" first.')
+  process.exit(1)
+}
+
+const appinfo = JSON.parse(readFileSync('appinfo.json', 'utf-8'))
+const APP_ID = appinfo.id
+const VERSION = appinfo.version
+const IPK_NAME = `${APP_ID}_${VERSION}_all.ipk`
+
+rmSync(TMP_DIR, { recursive: true, force: true })
+mkdirSync(join(TMP_DIR, 'control'), { recursive: true })
+mkdirSync(join(TMP_DIR, 'data'), { recursive: true })
+mkdirSync(OUT_DIR, { recursive: true })
+
+// Copy app files into data/
 function copyDir(src: string, dest: string) {
   mkdirSync(dest, { recursive: true })
   for (const entry of readdirSync(src)) {
@@ -20,30 +45,41 @@ function copyDir(src: string, dest: string) {
     if (statSync(s).isDirectory()) {
       copyDir(s, d)
     } else {
-      copyFileSync(s, d)
+      execSync(`cp "${s}" "${d}"`)
     }
   }
 }
-
-if (!existsSync(DIST)) {
-  console.error('dist/ not found. Run "npm run build" first.')
-  process.exit(1)
+copyDir(DIST, join(TMP_DIR, 'data'))
+for (const f of ['appinfo.json', 'icon.png', 'largeIcon.png']) {
+  if (existsSync(f)) execSync(`cp "${f}" "${join(TMP_DIR, 'data', f)}"`)
 }
 
-mkdirSync(PKG_DIR, { recursive: true })
-copyDir(DIST, PKG_DIR)
-copyFileSync('appinfo.json', join(PKG_DIR, 'appinfo.json'))
-for (const icon of ['icon.png', 'largeIcon.png']) {
-  if (existsSync(icon)) copyFileSync(icon, join(PKG_DIR, icon))
-}
+// Create control file
+const controlContent = [
+  `Package: ${APP_ID}`,
+  `Version: ${VERSION}`,
+  'Section: misc',
+  'Priority: optional',
+  'Architecture: all',
+  'OS: webos',
+  `Maintainer: TypeType`,
+  `Description: ${appinfo.title || 'TypeType TV'} - webOS TV client for TypeType`,
+  '',
+].join('\n')
+writeFileSync(join(TMP_DIR, 'control', 'control'), controlContent)
 
-mkdirSync(OUT_DIR, { recursive: true })
+// Create debian-binary
+writeFileSync(join(TMP_DIR, 'debian-binary'), '2.0\n')
 
-try {
-  execSync(`ares-package ${PKG_DIR} -o ${OUT_DIR}`, { stdio: 'inherit' })
-  console.log('IPK packaged with ares-package')
-} catch {
-  const ipkPath = join(OUT_DIR, `${APP_ID}_0.10.0_all.ipk`)
-  execSync(`cd ${PKG_DIR} && zip -r ../${ipkPath} .`, { stdio: 'inherit' })
-  console.log(`IPK packaged as ${ipkPath}`)
-}
+// Create tar.gz files
+run(`tar --format=gnu --numeric-owner --sort=name -czf "${join(TMP_DIR, 'control.tar.gz')}" -C "${join(TMP_DIR, 'control')}" .`)
+run(`tar --format=gnu --numeric-owner --sort=name -czf "${join(TMP_DIR, 'data.tar.gz')}" -C "${join(TMP_DIR, 'data')}" .`)
+
+// Create ar archive (the .ipk)
+const ipkPath = join(OUT_DIR, IPK_NAME)
+run(`ar rc "${ipkPath}" "${join(TMP_DIR, 'debian-binary')}" "${join(TMP_DIR, 'control.tar.gz')}" "${join(TMP_DIR, 'data.tar.gz')}"`)
+
+// Clean up
+rmSync(TMP_DIR, { recursive: true, force: true })
+
+console.log(`Created ${ipkPath}`)
