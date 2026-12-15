@@ -74,30 +74,48 @@ export default function PlayerScreen() {
     let playUrl = stream.hlsUrl ? resolveUrl(stream.hlsUrl) : ''
     let isHls = !!playUrl
 
-    // 2. Progressive muxed video (plugin MP4 files, some Bilibili/NicoNico streams)
+    // 2. Progressive muxed video from videoStreams (plugin MP4s, some BiliBili/NicoNico)
     if (!playUrl) {
-      const progressive = stream.videoStreams
-        .filter((s) => s.url && (s.deliveryMethod === 'progressive' || !s.deliveryMethod))
-        .sort((a, b) => (b.height || 0) - (a.height || 0))[0]
+      const candidates = stream.videoStreams
+        .filter((s) => s.url)
+        .sort((a, b) => (b.height || 0) - (a.height || 0))
+      const progressive = candidates.find((s) => s.deliveryMethod === 'progressive' || !s.deliveryMethod)
+        || candidates[0]
       if (progressive) {
         playUrl = resolveUrl(progressive.url)
-        isHls = progressive.mimeType?.includes('mpegurl') || progressive.url.includes('.m3u8')
+        isHls = progressive.deliveryMethod === 'hls'
+          || (progressive.mimeType || '').includes('mpegurl')
+          || progressive.url.includes('.m3u8')
       }
     }
 
-    // 3. Video-only progressive + separate audio (Bilibili/NicoNico)
+    // 3. Video-only streams (progressive or HLS) — play video track only
     if (!playUrl) {
-      const videoOnly = stream.videoOnlyStreams
-        .filter((s) => s.url && (s.deliveryMethod === 'progressive' || s.deliveryMethod === 'hls'))
-        .sort((a, b) => (b.height || 0) - (a.height || 0))[0]
-      if (videoOnly) {
-        playUrl = resolveUrl(videoOnly.url)
-        isHls = videoOnly.deliveryMethod === 'hls' || videoOnly.url.includes('.m3u8')
+      const candidates = stream.videoOnlyStreams
+        .filter((s) => s.url && s.deliveryMethod !== 'sabr')
+        .sort((a, b) => (b.height || 0) - (a.height || 0))
+      if (candidates.length > 0) {
+        const best = candidates[0]
+        playUrl = resolveUrl(best.url)
+        isHls = best.deliveryMethod === 'hls' || best.url.includes('.m3u8')
       }
     }
 
+    // Debug: log what we found
+    console.log('[Player] stream:', {
+      hlsUrl: stream.hlsUrl,
+      isLive: stream.isLive,
+      videoStreams: stream.videoStreams?.map((s) => ({ url: s.url?.substring(0, 80), delivery: s.deliveryMethod, height: s.height, mime: s.mimeType })),
+      videoOnlyStreams: stream.videoOnlyStreams?.map((s) => ({ url: s.url?.substring(0, 80), delivery: s.deliveryMethod, height: s.height })),
+      audioStreams: stream.audioStreams?.map((s) => ({ url: s.url?.substring(0, 80), delivery: s.deliveryMethod })),
+      resolved: playUrl?.substring(0, 120),
+    })
+
     if (!playUrl) {
-      setError('No playable stream URL found. This video may require SABR playback (YouTube) which is not supported on webOS web apps.')
+      const sabrOnly = stream.videoOnlyStreams?.some((s) => s.deliveryMethod === 'sabr')
+      setError(sabrOnly
+        ? 'This YouTube video requires SABR playback, which is not supported in webOS web apps. Try live streams, BiliBili, or plugin videos.'
+        : 'No playable stream URL found in the server response.')
       return
     }
 
