@@ -7,7 +7,7 @@ export default function SettingsScreen() {
   const { client, instanceUrl, setInstance, signOut, state } = useSession()
   const [serverUrl, setServerUrl] = useState(instanceUrl || '')
   const [editingUrl, setEditingUrl] = useState(false)
-  const [services, setServices] = useState<{ id: number; name: string; enabled: boolean }[]>([])
+  const [services, setServices] = useState<{ id: number; name: string; available: boolean }[]>([])
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -96,8 +96,8 @@ export default function SettingsScreen() {
           {services.map((s) => (
             <div key={s.id} className="settings-row">
               <span className="label">{s.name}</span>
-              <span className={`value ${s.enabled ? '' : 'text-hint'}`}>
-                {s.enabled ? 'Enabled' : 'Disabled'}
+              <span className={`value ${s.available ? '' : 'text-hint'}`}>
+                {s.available ? 'Enabled' : 'Disabled'}
               </span>
             </div>
           ))}

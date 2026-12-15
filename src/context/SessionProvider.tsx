@@ -29,7 +29,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ instanceUrl, token }))
     }
     client.me().then((profile: UserProfileDto) => {
-      setState({ type: 'signedIn', profile: { name: profile.name, avatarUrl: profile.avatarUrl } })
+      setState({ type: 'signedIn', profile: { name: profile.publicUsername, avatarUrl: profile.avatarUrl } })
     }).catch(() => {
       setState({ type: 'signedOut' })
     })
@@ -67,7 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (token) {
         apiClient.setToken(token)
         apiClient.me().then((profile: UserProfileDto) => {
-          setState({ type: 'signedIn', profile: { name: profile.name, avatarUrl: profile.avatarUrl } })
+          setState({ type: 'signedIn', profile: { name: profile.publicUsername, avatarUrl: profile.avatarUrl } })
         }).catch(() => {
           setState({ type: 'signedOut' })
         })

@@ -61,26 +61,62 @@ export default function PlayerScreen() {
     const video = videoRef.current
     if (!video || !stream) return
 
-    const hlsUrl = stream.hlsUrl
-    if (!hlsUrl) {
-      setError('No playable stream URL found')
+    const baseUrl = client.baseUrl
+
+    const resolveUrl = (ref: string): string => {
+      if (!ref) return ''
+      if (ref.startsWith('http://') || ref.startsWith('https://')) return ref
+      if (ref.startsWith('/')) return `${baseUrl}${ref}`
+      return `${baseUrl}/${ref}`
+    }
+
+    // 1. HLS playlist (live streams, plugin videos with HLS)
+    let playUrl = stream.hlsUrl ? resolveUrl(stream.hlsUrl) : ''
+    let isHls = !!playUrl
+
+    // 2. Progressive muxed video (plugin MP4 files, some Bilibili/NicoNico streams)
+    if (!playUrl) {
+      const progressive = stream.videoStreams
+        .filter((s) => s.url && (s.deliveryMethod === 'progressive' || !s.deliveryMethod))
+        .sort((a, b) => (b.height || 0) - (a.height || 0))[0]
+      if (progressive) {
+        playUrl = resolveUrl(progressive.url)
+        isHls = progressive.mimeType?.includes('mpegurl') || progressive.url.includes('.m3u8')
+      }
+    }
+
+    // 3. Video-only progressive + separate audio (Bilibili/NicoNico)
+    if (!playUrl) {
+      const videoOnly = stream.videoOnlyStreams
+        .filter((s) => s.url && (s.deliveryMethod === 'progressive' || s.deliveryMethod === 'hls'))
+        .sort((a, b) => (b.height || 0) - (a.height || 0))[0]
+      if (videoOnly) {
+        playUrl = resolveUrl(videoOnly.url)
+        isHls = videoOnly.deliveryMethod === 'hls' || videoOnly.url.includes('.m3u8')
+      }
+    }
+
+    if (!playUrl) {
+      setError('No playable stream URL found. This video may require SABR playback (YouTube) which is not supported on webOS web apps.')
       return
     }
 
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = hlsUrl
-    } else if (Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true, lowLatencyMode: stream.isLive })
-      hlsRef.current = hls
-      hls.loadSource(hlsUrl)
-      hls.attachMedia(video)
-      hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) {
-          setError('Playback error: ' + data.type)
-        }
-      })
+    if (isHls) {
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = playUrl
+      } else if (Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: stream.isLive })
+        hlsRef.current = hls
+        hls.loadSource(playUrl)
+        hls.attachMedia(video)
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (data.fatal) setError('Playback error: ' + data.type)
+        })
+      } else {
+        video.src = playUrl
+      }
     } else {
-      video.src = hlsUrl
+      video.src = playUrl
     }
 
     video.play().catch(() => { /* autoplay may be blocked */ })
@@ -89,7 +125,7 @@ export default function PlayerScreen() {
       hlsRef.current?.destroy()
       hlsRef.current = null
     }
-  }, [stream])
+  }, [stream, client.baseUrl])
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current

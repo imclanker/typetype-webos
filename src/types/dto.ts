@@ -281,10 +281,13 @@ export interface StreamDto {
 }
 
 export interface UserProfileDto {
-  id?: string
-  name?: string
-  email?: string
+  id: string
+  role?: string | null
+  publicUsername?: string | null
+  bio?: string | null
   avatarUrl?: string | null
+  avatarType?: string | null
+  avatarCode?: string | null
 }
 
 export interface AccountDto {
@@ -296,7 +299,9 @@ export interface AccountDto {
 export interface ServiceDto {
   id: number
   name: string
-  enabled: boolean
+  kind: string
+  capabilities: string[]
+  available: boolean
 }
 
 export interface SessionResponse {
