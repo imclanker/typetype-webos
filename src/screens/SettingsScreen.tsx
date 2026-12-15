@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useSession } from '../context/SessionContext'
 import { Focusable } from '../hooks/useTVRemote'
 import OnScreenKeyboard from '../components/OnScreenKeyboard'
+import appinfo from '../../appinfo.json'
 
 export default function SettingsScreen() {
   const { client, instanceUrl, setInstance, signOut, state } = useSession()
@@ -108,7 +109,7 @@ export default function SettingsScreen() {
         <div className="settings-group-title">About</div>
         <div className="settings-row">
           <span className="label">TypeType TV for webOS</span>
-          <span className="value">v0.10.0</span>
+          <span className="value">v{appinfo.version}</span>
         </div>
         <div className="settings-row">
           <span className="label">Platform</span>

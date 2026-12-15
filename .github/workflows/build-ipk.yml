@@ -121,3 +121,13 @@ jobs:
             ${{ steps.manifest.outputs.manifest_file }}
           generate_release_notes: true
           make_latest: true
+
+      - name: Notify homebrew catalog
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_REPO_TOKEN || github.token }}
+        run: |
+          gh api repos/imclanker/webos-apps/dispatches \
+            -f event_type=app-released \
+            -f 'client_payload[repo]=${{ github.repository }}' \
+            2>/dev/null || echo "Catalog will auto-update on next scheduled run (within 5 min)"
