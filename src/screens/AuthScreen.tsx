@@ -2,14 +2,17 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import QRCode from 'qrcode'
 import { useSession } from '../context/SessionContext'
 import { Focusable } from '../hooks/useTVRemote'
+import OnScreenKeyboard from '../components/OnScreenKeyboard'
 
 type AuthMode = 'menu' | 'password' | 'device'
+type PasswordField = 'email' | 'password'
 
 export default function AuthScreen() {
   const { login, guestLogin, signIn, instanceUrl, client } = useSession()
   const [mode, setMode] = useState<AuthMode>('menu')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [activeField, setActiveField] = useState<PasswordField>('email')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [userCode, setUserCode] = useState<string | null>(null)
@@ -111,24 +114,39 @@ export default function AuthScreen() {
 
       {mode === 'password' && (
         <>
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoFocus
+          <div style={{ display: 'flex', gap: 16, marginBottom: 8 }}>
+            <Focusable
+              className={`btn ${activeField === 'email' ? 'primary' : ''}`}
+              onClick={() => setActiveField('email')}
+            >
+              Email: {email || '(tap to enter)'}
+            </Focusable>
+            <Focusable
+              className={`btn ${activeField === 'password' ? 'primary' : ''}`}
+              onClick={() => setActiveField('password')}
+            >
+              Password: {password ? '••••••' : '(tap to enter)'}
+            </Focusable>
+          </div>
+          <OnScreenKeyboard
+            value={activeField === 'email' ? email : password}
+            onChange={(v) => activeField === 'email' ? setEmail(v) : setPassword(v)}
+            onSubmit={() => {
+              if (activeField === 'email') {
+                setActiveField('password')
+              } else {
+                handlePasswordLogin()
+              }
+            }}
+            onClose={() => setMode('menu')}
+            placeholder={activeField === 'email' ? 'Email' : 'Password'}
           />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handlePasswordLogin() }}
-          />
-          <Focusable className="btn primary" onClick={handlePasswordLogin}>
-            {loading ? 'Signing in...' : 'Sign In'}
-          </Focusable>
-          <Focusable className="btn" onClick={() => setMode('menu')}>Back</Focusable>
+          <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
+            <Focusable className="btn primary" onClick={handlePasswordLogin}>
+              {loading ? 'Signing in...' : 'Sign In'}
+            </Focusable>
+            <Focusable className="btn" onClick={() => setMode('menu')}>Back</Focusable>
+          </div>
         </>
       )}
 

@@ -1,12 +1,14 @@
 import { useState, useCallback } from 'react'
 import { useSession } from '../context/SessionContext'
 import { Focusable } from '../hooks/useTVRemote'
+import OnScreenKeyboard from '../components/OnScreenKeyboard'
 
 export default function SetupScreen() {
   const { setInstance } = useSession()
   const [url, setUrl] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [testing, setTesting] = useState(false)
+  const [showKeyboard, setShowKeyboard] = useState(true)
 
   const connect = useCallback(async () => {
     const normalized = url.trim().replace(/\/+$/, '')
@@ -39,17 +41,31 @@ export default function SetupScreen() {
         TypeType TV is a client for TypeType, a self-hosted video platform.
         Enter your TypeType server URL to get started.
       </p>
-      <input
-        type="text"
-        placeholder="https://your-typetype-server.example.com"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') connect() }}
-        autoFocus
-      />
-      <Focusable className="btn primary" onClick={connect}>
-        {testing ? 'Connecting...' : 'Connect'}
-      </Focusable>
+
+      {showKeyboard ? (
+        <OnScreenKeyboard
+          value={url}
+          onChange={setUrl}
+          onSubmit={() => setShowKeyboard(false)}
+          onClose={() => setShowKeyboard(false)}
+          placeholder="https://your-typetype-server.example.com"
+        />
+      ) : (
+        <Focusable
+          className="btn primary"
+          onClick={connect}
+          autoFocus
+        >
+          {testing ? 'Connecting...' : 'Connect'}
+        </Focusable>
+      )}
+
+      {!showKeyboard && (
+        <Focusable className="btn" onClick={() => setShowKeyboard(true)}>
+          Edit URL
+        </Focusable>
+      )}
+
       {error && <p style={{ color: 'var(--accent)', fontSize: 18 }}>{error}</p>}
       <p className="text-secondary" style={{ fontSize: 16, marginTop: 16 }}>
         You need access to a compatible TypeType instance.

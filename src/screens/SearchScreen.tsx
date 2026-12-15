@@ -1,15 +1,16 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSession } from '../context/SessionContext'
-import { Focusable, KeyCodes } from '../hooks/useTVRemote'
+import { Focusable } from '../hooks/useTVRemote'
 import VideoCard from '../components/VideoCard'
+import OnScreenKeyboard from '../components/OnScreenKeyboard'
 import type { VideoItemDto, SearchResultDto, SearchHistoryDto, PlaylistItemDto, ChannelItemDto } from '../types/dto'
 
 export default function SearchScreen() {
   const { client } = useSession()
   const navigate = useNavigate()
-  const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
+  const [showKeyboard, setShowKeyboard] = useState(true)
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [results, setResults] = useState<SearchResultDto | null>(null)
   const [history, setHistory] = useState<SearchHistoryDto[]>([])
@@ -25,11 +26,11 @@ export default function SearchScreen() {
 
   useEffect(() => {
     loadHistory()
-    setTimeout(() => inputRef.current?.focus(), 100)
   }, [loadHistory])
 
   const doSearch = useCallback(async (q: string, page?: string | null) => {
     if (!q.trim()) return
+    setShowKeyboard(false)
     setSearching(true)
     try {
       const res = await client.search(q.trim(), 0, null, page ?? null)
@@ -55,44 +56,39 @@ export default function SearchScreen() {
     }
   }, [client])
 
-  const handleKeyDown = (key: number): boolean => {
-    if (key === KeyCodes.OK || key === KeyCodes.ENTER) {
-      doSearch(query)
-      return true
-    }
-    return false
-  }
-
   return (
     <div className="main-content">
-      <div className="search-input-row">
-        <input
-          ref={inputRef}
-          className="search-input"
-          type="text"
-          placeholder="Search videos, channels, playlists..."
-          value={query}
-          onChange={(e) => onInputChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') doSearch(query)
-          }}
-        />
-        <Focusable className="btn primary" onClick={() => doSearch(query)} onKeyDown={handleKeyDown}>
-          Search
-        </Focusable>
-      </div>
-
-      {suggestions.length > 0 && !results && (
-        <div className="search-suggestions">
-          {suggestions.map((s) => (
-            <Focusable key={s} className="suggestion-chip" onClick={() => { setQuery(s); doSearch(s) }}>
-              {s}
-            </Focusable>
-          ))}
+      {showKeyboard ? (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, paddingTop: 16 }}>
+          <OnScreenKeyboard
+            value={query}
+            onChange={onInputChange}
+            onSubmit={() => doSearch(query)}
+            onClose={() => { if (results) setShowKeyboard(false) }}
+            placeholder="Search videos, channels, playlists..."
+          />
+          {suggestions.length > 0 && (
+            <div className="search-suggestions">
+              {suggestions.map((s) => (
+                <Focusable key={s} className="suggestion-chip" onClick={() => { setQuery(s); doSearch(s) }}>
+                  {s}
+                </Focusable>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="search-input-row">
+          <Focusable className="search-input" onClick={() => setShowKeyboard(true)} style={{ cursor: 'pointer' }}>
+            {query || 'Search videos, channels, playlists...'}
+          </Focusable>
+          <Focusable className="btn primary" onClick={() => doSearch(query)}>
+            Search
+          </Focusable>
         </div>
       )}
 
-      {!results && history.length > 0 && (
+      {!results && !showKeyboard && history.length > 0 && (
         <div className="library-section">
           <div className="library-section-title">Recent searches</div>
           <div className="search-suggestions">

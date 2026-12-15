@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSession } from '../context/SessionContext'
 import { Focusable } from '../hooks/useTVRemote'
+import OnScreenKeyboard from '../components/OnScreenKeyboard'
 
 export default function SettingsScreen() {
   const { client, instanceUrl, setInstance, signOut, state } = useSession()
   const [serverUrl, setServerUrl] = useState(instanceUrl || '')
+  const [editingUrl, setEditingUrl] = useState(false)
   const [services, setServices] = useState<{ id: number; name: string; enabled: boolean }[]>([])
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -42,29 +44,34 @@ export default function SettingsScreen() {
     <div className="main-content">
       <div className="settings-group">
         <div className="settings-group-title">Server</div>
-        <div className="settings-row">
-          <span className="label">TypeType Server URL</span>
-          <input
-            type="text"
-            value={serverUrl}
-            onChange={(e) => setServerUrl(e.target.value)}
-            placeholder="https://your-instance.example.com"
-            style={{
-              padding: '10px 16px',
-              fontSize: 16,
-              borderRadius: 8,
-              border: '2px solid var(--border)',
-              background: 'var(--bg-primary)',
-              color: 'var(--text-primary)',
-              width: 400,
-            }}
-          />
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <Focusable className="btn primary" onClick={saveServer}>
-            {saving ? 'Connecting...' : 'Connect'}
-          </Focusable>
-        </div>
+        {editingUrl ? (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: 16 }}>
+            <OnScreenKeyboard
+              value={serverUrl}
+              onChange={setServerUrl}
+              onSubmit={() => setEditingUrl(false)}
+              onClose={() => setEditingUrl(false)}
+              placeholder="https://your-instance.example.com"
+            />
+          </div>
+        ) : (
+          <>
+            <div className="settings-row">
+              <span className="label">TypeType Server URL</span>
+              <Focusable className="value" onClick={() => setEditingUrl(true)} style={{ cursor: 'pointer', padding: '4px 12px', borderRadius: 6 }}>
+                {serverUrl || 'Tap to edit'}
+              </Focusable>
+            </div>
+            <div style={{ marginTop: 12, display: 'flex', gap: 12 }}>
+              <Focusable className="btn primary" onClick={saveServer}>
+                {saving ? 'Connecting...' : 'Connect'}
+              </Focusable>
+              <Focusable className="btn" onClick={() => setEditingUrl(true)}>
+                Edit URL
+              </Focusable>
+            </div>
+          </>
+        )}
         {message && (
           <div style={{ marginTop: 12, fontSize: 16, color: message.includes('failed') ? 'var(--accent)' : '#4caf50' }}>
             {message}
