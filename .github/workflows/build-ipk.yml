@@ -41,6 +41,8 @@ jobs:
           cp appinfo.json dist-package/
           cp icon.png dist-package/ 2>/dev/null || true
           cp largeIcon.png dist-package/ 2>/dev/null || true
+          cp icon-160.png dist-package/ 2>/dev/null || true
+          cp icon-256.png dist-package/ 2>/dev/null || true
           ares-package dist-package/ --no-minify -o releases/
           IPK_FILE=$(ls releases/*.ipk 2>/dev/null | head -1)
           if [ -z "$IPK_FILE" ]; then

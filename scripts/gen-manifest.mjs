@@ -26,7 +26,7 @@ const manifest = {
   type: appinfo.type || 'web',
   title: appinfo.title,
   appDescription: appinfo.appDescription || 'TypeType TV client for webOS',
-  iconUri: `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY || 'imclanker/typetype-webos'}/main/icon.png`,
+  iconUri: `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY || 'imclanker/typetype-webos'}/main/icon-256.png`,
   sourceUrl: `https://github.com/${process.env.GITHUB_REPOSITORY || 'imclanker/typetype-webos'}`,
   rootRequired: false,
   ipkUrl: ipkFileName,
