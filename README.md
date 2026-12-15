@@ -17,9 +17,20 @@ Migrated from the native [Android TV client](https://github.com/TypeType-Video/T
 
 ## Install on webOS TV
 
-1. Enable developer mode on your LG TV (Settings > General > About TV > press "Developer Mode" app)
+### Via Homebrew Channel (recommended)
+
+1. Install [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) on your TV
+2. Open Homebrew Channel → Settings → Add repository, enter:
+   ```
+   https://raw.githubusercontent.com/imclanker/typetype-webos/main/apps.json
+   ```
+3. TypeType TV appears in the app list — press Install
+
+### Via webOS CLI (Developer Mode)
+
+1. Enable developer mode on your LG TV
 2. Download the latest `.ipk` from [releases](../../releases)
-3. Install using the webOS CLI:
+3. Install:
    ```sh
    ares-install --device <device-name> video.typetype.tv.webos_0.10.0_all.ipk
    ```

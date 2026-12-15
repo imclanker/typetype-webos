@@ -5,6 +5,7 @@
   "type": "web",
   "main": "index.html",
   "title": "TypeType TV",
+  "appDescription": "webOS TV client for TypeType, a self-hosted video platform. Browse, search, and watch videos from your TypeType instance on your LG TV.",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "iconColor": "#1a1a2e",

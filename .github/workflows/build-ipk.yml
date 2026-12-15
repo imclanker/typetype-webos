@@ -50,13 +50,26 @@ jobs:
           fi
           echo "ipk_file=${IPK_FILE}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "app_id=${APP_ID}" >> "$GITHUB_OUTPUT"
           ls -la releases/
+
+      - name: Generate Homebrew manifest
+        id: manifest
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node scripts/gen-manifest.mjs "${{ steps.package.outputs.ipk_file }}"
+          MANIFEST_FILE="releases/${{ steps.package.outputs.app_id }}.manifest.json"
+          echo "manifest_file=${MANIFEST_FILE}" >> "$GITHUB_OUTPUT"
+          cat "$MANIFEST_FILE"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: typetype-webos-ipk
-          path: releases/*.ipk
+          path: |
+            releases/*.ipk
+            releases/*.manifest.json
 
       - name: Create release
         uses: softprops/action-gh-release@v2
@@ -68,10 +81,18 @@ jobs:
 
             Built from commit `${{ github.sha }}` on `${{ github.ref_name }}`.
 
-            ### Install
+            ### Install via Homebrew Channel
+            Add this repository in Homebrew Channel → Settings → Add repository:
+            ```
+            https://raw.githubusercontent.com/${{ github.repository }}/main/apps.json
+            ```
+
+            Or install directly:
             ```sh
             ares-install --device <device-name> ${{ steps.package.outputs.ipk_file }}
             ```
-          files: ${{ steps.package.outputs.ipk_file }}
+          files: |
+            ${{ steps.package.outputs.ipk_file }}
+            ${{ steps.manifest.outputs.manifest_file }}
           generate_release_notes: true
           make_latest: true
