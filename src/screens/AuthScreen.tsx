@@ -8,8 +8,7 @@ type AuthMode = 'menu' | 'password' | 'device'
 type PasswordField = 'email' | 'password'
 
 export default function AuthScreen() {
-  const { login, guestLogin, signIn, instanceUrl, client } = useSession()
-  const [mode, setMode] = useState<AuthMode>('menu')
+  const { login, guestLogin, signIn, instanceUrl, client } = useSession()  const [mode, setMode] = useState<AuthMode>('menu')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [activeField, setActiveField] = useState<PasswordField>('email')
@@ -38,17 +37,16 @@ export default function AuthScreen() {
     try {
       const res = await client.deviceStart('TypeType TV (webOS)')
       setUserCode(res.userCode)
-      setVerificationUrl(res.verificationUrl)
+      const qrLink = `${instanceUrl}/link?code=${encodeURIComponent(res.userCode)}`
+      setVerificationUrl(qrLink)
       setMode('device')
 
-      if (res.verificationUrl) {
-        const qr = await QRCode.toDataURL(res.verificationUrl, {
-          width: 300,
-          margin: 2,
-          color: { dark: '#000000', light: '#ffffff' },
-        })
-        setQrDataUrl(qr)
-      }
+      const qr = await QRCode.toDataURL(qrLink, {
+        width: 300,
+        margin: 2,
+        color: { dark: '#000000', light: '#ffffff' },
+      })
+      setQrDataUrl(qr)
 
       pollRef.current = setInterval(async () => {
         try {
@@ -64,7 +62,7 @@ export default function AuthScreen() {
     } finally {
       setLoading(false)
     }
-  }, [client, signIn])
+  }, [client, signIn, instanceUrl])
 
   useEffect(() => {
     return () => {
