@@ -8,7 +8,8 @@ type AuthMode = 'menu' | 'password' | 'device'
 type PasswordField = 'email' | 'password'
 
 export default function AuthScreen() {
-  const { login, guestLogin, signIn, instanceUrl, client } = useSession()  const [mode, setMode] = useState<AuthMode>('menu')
+  const { login, guestLogin, signIn, instanceUrl, client } = useSession()
+  const [mode, setMode] = useState<AuthMode>('menu')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [activeField, setActiveField] = useState<PasswordField>('email')
