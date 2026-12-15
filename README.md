@@ -22,7 +22,7 @@ Migrated from the native [Android TV client](https://github.com/TypeType-Video/T
 1. Install [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) on your TV
 2. Open Homebrew Channel → Settings → Add repository, enter:
    ```
-   https://raw.githubusercontent.com/imclanker/typetype-webos/main/repo.json
+   https://raw.githubusercontent.com/imclanker/webos-apps/main/repo.json
    ```
 3. TypeType TV appears in the app list — press Install
 
