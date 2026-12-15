@@ -1,23 +1,21 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import QRCode from 'qrcode'
 import { useSession } from '../context/SessionContext'
-import { Focusable, KeyCodes } from '../hooks/useTVRemote'
+import { Focusable } from '../hooks/useTVRemote'
 
 type AuthMode = 'menu' | 'password' | 'device'
 
 export default function AuthScreen() {
-  const { login, guestLogin, instanceUrl } = useSession()
+  const { login, guestLogin, signIn, instanceUrl, client } = useSession()
   const [mode, setMode] = useState<AuthMode>('menu')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [deviceCode, setDeviceCode] = useState<string | null>(null)
   const [userCode, setUserCode] = useState<string | null>(null)
   const [verificationUrl, setVerificationUrl] = useState<string | null>(null)
-  const [polling, setPolling] = useState(false)
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-  const { client } = useSession()
 
   const handlePasswordLogin = useCallback(async () => {
     setLoading(true)
@@ -36,19 +34,25 @@ export default function AuthScreen() {
     setError(null)
     try {
       const res = await client.deviceStart('TypeType TV (webOS)')
-      setDeviceCode(res.deviceCode)
       setUserCode(res.userCode)
       setVerificationUrl(res.verificationUrl)
       setMode('device')
-      setPolling(true)
+
+      if (res.verificationUrl) {
+        const qr = await QRCode.toDataURL(res.verificationUrl, {
+          width: 300,
+          margin: 2,
+          color: { dark: '#000000', light: '#ffffff' },
+        })
+        setQrDataUrl(qr)
+      }
 
       pollRef.current = setInterval(async () => {
         try {
           const result = await client.deviceToken(res.deviceCode)
           if (result.status === 200 && result.accessToken) {
             if (pollRef.current) clearInterval(pollRef.current)
-            client.setToken(result.accessToken)
-            window.location.reload()
+            signIn(result.accessToken)
           }
         } catch { /* keep polling */ }
       }, (res.interval || 5) * 1000)
@@ -57,7 +61,7 @@ export default function AuthScreen() {
     } finally {
       setLoading(false)
     }
-  }, [client])
+  }, [client, signIn])
 
   useEffect(() => {
     return () => {
@@ -76,6 +80,14 @@ export default function AuthScreen() {
       setLoading(false)
     }
   }, [guestLogin])
+
+  const cancelDeviceFlow = useCallback(() => {
+    if (pollRef.current) clearInterval(pollRef.current)
+    setMode('menu')
+    setUserCode(null)
+    setVerificationUrl(null)
+    setQrDataUrl(null)
+  }, [])
 
   return (
     <div className="setup-screen">
@@ -122,13 +134,26 @@ export default function AuthScreen() {
 
       {mode === 'device' && userCode && (
         <>
-          <p>Enter this code on your computer or phone:</p>
+          <p>Scan this QR code with your phone, or enter the code below:</p>
+          {qrDataUrl && (
+            <img
+              src={qrDataUrl}
+              alt="QR code for device login"
+              style={{
+                width: 300,
+                height: 300,
+                background: 'white',
+                borderRadius: 12,
+                padding: 12,
+              }}
+            />
+          )}
           <div className="device-code">{userCode}</div>
           {verificationUrl && (
-            <p>Go to: <strong>{verificationUrl}</strong></p>
+            <p>Or go to: <strong>{verificationUrl}</strong></p>
           )}
           <p className="text-secondary">Waiting for authorization...</p>
-          <Focusable className="btn" onClick={() => { if (pollRef.current) clearInterval(pollRef.current); setMode('menu') }}>
+          <Focusable className="btn" onClick={cancelDeviceFlow}>
             Cancel
           </Focusable>
         </>
