@@ -31,11 +31,36 @@ jobs:
       - name: Install webOS CLI
         run: npm install -g @webos-tools/cli
 
-      - name: Package IPK
+      - name: Resolve version and package IPK
         id: package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(node -p "require('./appinfo.json').version")
+          BASE_VERSION=$(node -p "require('./appinfo.json').version")
           APP_ID=$(node -p "require('./appinfo.json').id")
+
+          # Find the next available patch version by checking existing v* tags
+          VERSION="$BASE_VERSION"
+          while gh api "repos/${{ github.repository }}/git/ref/tags/v${VERSION}" >/dev/null 2>&1; do
+            MAJOR=$(echo "$VERSION" | cut -d. -f1)
+            MINOR=$(echo "$VERSION" | cut -d. -f2)
+            PATCH=$(echo "$VERSION" | cut -d. -f3)
+            PATCH=$((PATCH + 1))
+            VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          done
+
+          # Patch appinfo.json and package.json with the resolved version
+          node -e "
+            const fs = require('fs');
+            const v = '$VERSION';
+            const ai = JSON.parse(fs.readFileSync('appinfo.json', 'utf8'));
+            ai.version = v;
+            fs.writeFileSync('appinfo.json', JSON.stringify(ai, null, 2) + '\n');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.version = v;
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          "
+
           mkdir -p dist-package releases
           cp -r dist/* dist-package/
           cp appinfo.json dist-package/
@@ -76,12 +101,10 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "build-${{ github.sha }}"
-          name: "TypeType TV v${{ steps.package.outputs.version }} (${{ github.sha }})"
+          tag_name: "v${{ steps.package.outputs.version }}"
+          name: "TypeType TV v${{ steps.package.outputs.version }}"
           body: |
             ## TypeType TV for webOS v${{ steps.package.outputs.version }}
-
-            Built from commit `${{ github.sha }}` on `${{ github.ref_name }}`.
 
             ### Install via Homebrew Channel
             Add this repository in Homebrew Channel → Settings → Add repository:
