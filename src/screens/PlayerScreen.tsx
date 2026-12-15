@@ -63,61 +63,97 @@ export default function PlayerScreen() {
 
     const baseUrl = client.baseUrl
 
-    const resolveUrl = (ref: string): string => {
-      if (!ref) return ''
-      if (ref.startsWith('http://') || ref.startsWith('https://')) return ref
-      if (ref.startsWith('/')) return `${baseUrl}${ref}`
-      return `${baseUrl}/${ref}`
+    const resolveMediaUrl = (ref: string): string => {
+      const s = (ref || '').trim()
+      if (!s) return ''
+      if (/^https?:\/\//i.test(s)) {
+        if (s.startsWith(baseUrl)) return s
+        return `${baseUrl}/api/proxy?url=${encodeURIComponent(s)}`
+      }
+      const mediaMatch = s.match(/^\/media\/(m1_[A-Za-z0-9_-]{24})$/)
+      if (mediaMatch && !s.includes('?') && !s.includes('#')) {
+        return `${baseUrl}/media/${mediaMatch[1]}`
+      }
+      if (s.startsWith('/')) return `${baseUrl}${s}`
+      return `${baseUrl}/${s}`
     }
 
-    // 1. HLS playlist (live streams, plugin videos with HLS)
-    let playUrl = stream.hlsUrl ? resolveUrl(stream.hlsUrl) : ''
-    let isHls = !!playUrl
+    const isSabr = (s: { deliveryMethod?: string; url?: string }) =>
+      s.deliveryMethod === 'sabr' || !s.url
 
-    // 2. Progressive muxed video from videoStreams (plugin MP4s, some BiliBili/NicoNico)
-    if (!playUrl) {
-      const candidates = stream.videoStreams
-        .filter((s) => s.url)
-        .sort((a, b) => (b.height || 0) - (a.height || 0))
-      const progressive = candidates.find((s) => s.deliveryMethod === 'progressive' || !s.deliveryMethod)
-        || candidates[0]
-      if (progressive) {
-        playUrl = resolveUrl(progressive.url)
-        isHls = progressive.deliveryMethod === 'hls'
-          || (progressive.mimeType || '').includes('mpegurl')
-          || progressive.url.includes('.m3u8')
+    const isProgressiveMp4 = (s: { url?: string; mimeType?: string; codec?: string; deliveryMethod?: string }) => {
+      if (!s.url || isSabr(s)) return false
+      const mime = (s.mimeType || '').toLowerCase()
+      const codec = `${s.codec || ''} ${mime}`.toLowerCase()
+      return mime.includes('video/mp4') && codec.includes('avc1')
+    }
+
+    // Build an ordered fallback chain of playable URLs
+    const chain: { url: string; isHls: boolean; label: string }[] = []
+
+    // 1. hlsUrl from the stream response (live, plugin HLS)
+    if (stream.hlsUrl) {
+      chain.push({ url: resolveMediaUrl(stream.hlsUrl), isHls: true, label: 'hls' })
+    }
+
+    // 2. Progressive muxed MP4s in videoStreams (video/mp4 + avc1, non-SABR)
+    const progressive = (stream.videoStreams || [])
+      .filter(isProgressiveMp4)
+      .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))
+    for (const s of progressive) {
+      const url = resolveMediaUrl(s.url)
+      if (!chain.find((c) => c.url === url)) {
+        chain.push({ url, isHls: false, label: `progressive-${s.height || s.resolution || '?'}` })
       }
     }
 
-    // 3. Video-only streams (progressive or HLS) — play video track only
-    if (!playUrl) {
-      const candidates = stream.videoOnlyStreams
-        .filter((s) => s.url && s.deliveryMethod !== 'sabr')
-        .sort((a, b) => (b.height || 0) - (a.height || 0))
-      if (candidates.length > 0) {
-        const best = candidates[0]
-        playUrl = resolveUrl(best.url)
-        isHls = best.deliveryMethod === 'hls' || best.url.includes('.m3u8')
+    // 3. Any non-SABR videoStreams with a URL (broader catch)
+    for (const s of (stream.videoStreams || [])) {
+      if (!s.url || isSabr(s) || isProgressiveMp4(s)) continue
+      const url = resolveMediaUrl(s.url)
+      const hls = (s.deliveryMethod === 'hls') || s.url.includes('.m3u8') || (s.mimeType || '').includes('mpegurl')
+      if (!chain.find((c) => c.url === url)) {
+        chain.push({ url, isHls: hls, label: `stream-${s.deliveryMethod || 'direct'}-${s.height || '?'}` })
       }
     }
 
-    // Debug: log what we found
-    console.log('[Player] stream:', {
+    // 4. Non-SABR videoOnlyStreams
+    for (const s of (stream.videoOnlyStreams || [])) {
+      if (!s.url || isSabr(s)) continue
+      const url = resolveMediaUrl(s.url)
+      const hls = (s.deliveryMethod === 'hls') || s.url.includes('.m3u8')
+      if (!chain.find((c) => c.url === url)) {
+        chain.push({ url, isHls: hls, label: `video-only-${s.deliveryMethod || 'direct'}-${s.height || '?'}` })
+      }
+    }
+
+    // 5. Server-side HLS manifest endpoint (recombines video+audio pairs)
+    if (videoUrl) {
+      const manifestUrl = `${baseUrl}/api/streams/hls-manifest?url=${encodeURIComponent(videoUrl)}`
+      if (!chain.find((c) => c.url === manifestUrl)) {
+        chain.push({ url: manifestUrl, isHls: true, label: 'hls-manifest' })
+      }
+    }
+
+    console.log('[Player] fallback chain:', chain.map((c) => c.label), {
       hlsUrl: stream.hlsUrl,
-      isLive: stream.isLive,
-      videoStreams: stream.videoStreams?.map((s) => ({ url: s.url?.substring(0, 80), delivery: s.deliveryMethod, height: s.height, mime: s.mimeType })),
-      videoOnlyStreams: stream.videoOnlyStreams?.map((s) => ({ url: s.url?.substring(0, 80), delivery: s.deliveryMethod, height: s.height })),
-      audioStreams: stream.audioStreams?.map((s) => ({ url: s.url?.substring(0, 80), delivery: s.deliveryMethod })),
-      resolved: playUrl?.substring(0, 120),
+      videoStreams: (stream.videoStreams || []).map((s) => ({ url: s.url?.substring(0, 60), delivery: s.deliveryMethod, mime: s.mimeType, height: s.height })),
+      videoOnlyStreams: (stream.videoOnlyStreams || []).map((s) => ({ url: s.url?.substring(0, 60), delivery: s.deliveryMethod, height: s.height })),
+      audioStreams: (stream.audioStreams || []).length,
     })
 
-    if (!playUrl) {
-      const sabrOnly = stream.videoOnlyStreams?.some((s) => s.deliveryMethod === 'sabr')
+    if (chain.length === 0) {
+      const sabrOnly = (stream.videoOnlyStreams || []).some((s) => s.deliveryMethod === 'sabr')
       setError(sabrOnly
-        ? 'This YouTube video requires SABR playback, which is not supported in webOS web apps. Try live streams, BiliBili, or plugin videos.'
+        ? 'This video requires SABR playback (YouTube VOD). Try a live stream or a plugin/BiliBili video.'
         : 'No playable stream URL found in the server response.')
       return
     }
+
+    // Try the first available source
+    const attempt = chain[0]
+    const playUrl = attempt.url
+    const isHls = attempt.isHls
 
     if (isHls) {
       if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -128,7 +164,28 @@ export default function PlayerScreen() {
         hls.loadSource(playUrl)
         hls.attachMedia(video)
         hls.on(Hls.Events.ERROR, (_, data) => {
-          if (data.fatal) setError('Playback error: ' + data.type)
+          if (data.fatal) {
+            console.log('[Player] HLS fatal error, trying next fallback:', data.type, data.details)
+            // Try next in chain
+            const nextIdx = chain.findIndex((c) => c.url === playUrl) + 1
+            if (nextIdx < chain.length) {
+              hls.destroy()
+              hlsRef.current = null
+              const next = chain[nextIdx]
+              if (next.isHls && Hls.isSupported()) {
+                const hls2 = new Hls({ enableWorker: true })
+                hlsRef.current = hls2
+                hls2.loadSource(next.url)
+                hls2.attachMedia(video)
+                hls2.on(Hls.Events.ERROR, () => {})
+              } else {
+                video.src = next.url
+              }
+              video.play().catch(() => {})
+            } else {
+              setError('Playback error: ' + data.type)
+            }
+          }
         })
       } else {
         video.src = playUrl
@@ -143,7 +200,7 @@ export default function PlayerScreen() {
       hlsRef.current?.destroy()
       hlsRef.current = null
     }
-  }, [stream, client.baseUrl])
+  }, [stream, client.baseUrl, videoUrl])
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current
