@@ -39,6 +39,21 @@ export default function PlayerScreen() {
     setError(null)
     try {
       const s = await client.streamFor(videoUrl)
+      // For YouTube, also try the SABR bootstrap which may include an
+      // instance-served HLS manifest in the response (liveSabr=true)
+      if (videoUrl.includes('youtube.com') || videoUrl.includes('youtu.be')) {
+        try {
+          const boot = await client.streamBootstrap(videoUrl)
+          if (boot.hlsUrl && !s.hlsUrl) s.hlsUrl = boot.hlsUrl
+          // Merge any non-SABR streams from bootstrap
+          for (const v of (boot.videoStreams || [])) {
+            if (!s.videoStreams.find((x) => x.url === v.url)) s.videoStreams.push(v)
+          }
+          for (const v of (boot.videoOnlyStreams || [])) {
+            if (!s.videoOnlyStreams.find((x) => x.url === v.url)) s.videoOnlyStreams.push(v)
+          }
+        } catch { /* bootstrap optional */ }
+      }
       setStream(s)
       setIsLive(s.isLive)
       setDuration(s.duration || 0)
@@ -171,7 +186,14 @@ export default function PlayerScreen() {
       video.load()
 
       if (attempt.isHls && Hls.isSupported() && !video.canPlayType('application/vnd.apple.mpegurl')) {
-        const hls = new Hls({ enableWorker: true, lowLatencyMode: stream.isLive })
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: stream.isLive,
+          xhrSetup: (xhr) => {
+            const token = client.getToken()
+            if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+          },
+        })
         hlsRef.current = hls
         hls.loadSource(playUrl)
         hls.attachMedia(video)
