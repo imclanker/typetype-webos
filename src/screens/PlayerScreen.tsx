@@ -150,53 +150,72 @@ export default function PlayerScreen() {
       return
     }
 
-    // Try the first available source
-    const attempt = chain[0]
-    const playUrl = attempt.url
-    const isHls = attempt.isHls
+    // Try sources in order with frame-stall detection (black screen guard)
+    let attemptIdx = 0
+    let watchdog: ReturnType<typeof setInterval> | null = null
+    let cancelled = false
 
-    if (isHls) {
-      if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        video.src = playUrl
-      } else if (Hls.isSupported()) {
+    const trySource = (idx: number) => {
+      if (cancelled || idx >= chain.length) {
+        setError('No playable stream could be decoded on this device.')
+        return
+      }
+      attemptIdx = idx
+      const attempt = chain[idx]
+      const playUrl = attempt.url
+      console.log(`[Player] trying source ${idx + 1}/${chain.length}: ${attempt.label} -> ${playUrl.substring(0, 100)}`)
+
+      hlsRef.current?.destroy()
+      hlsRef.current = null
+      video.removeAttribute('src')
+      video.load()
+
+      if (attempt.isHls && Hls.isSupported() && !video.canPlayType('application/vnd.apple.mpegurl')) {
         const hls = new Hls({ enableWorker: true, lowLatencyMode: stream.isLive })
         hlsRef.current = hls
         hls.loadSource(playUrl)
         hls.attachMedia(video)
         hls.on(Hls.Events.ERROR, (_, data) => {
-          if (data.fatal) {
-            console.log('[Player] HLS fatal error, trying next fallback:', data.type, data.details)
-            // Try next in chain
-            const nextIdx = chain.findIndex((c) => c.url === playUrl) + 1
-            if (nextIdx < chain.length) {
-              hls.destroy()
-              hlsRef.current = null
-              const next = chain[nextIdx]
-              if (next.isHls && Hls.isSupported()) {
-                const hls2 = new Hls({ enableWorker: true })
-                hlsRef.current = hls2
-                hls2.loadSource(next.url)
-                hls2.attachMedia(video)
-                hls2.on(Hls.Events.ERROR, () => {})
-              } else {
-                video.src = next.url
-              }
-              video.play().catch(() => {})
-            } else {
-              setError('Playback error: ' + data.type)
-            }
+          if (data.fatal && !cancelled) {
+            console.log(`[Player] HLS fatal on ${attempt.label}:`, data.type, data.details)
+            trySource(idx + 1)
           }
         })
       } else {
         video.src = playUrl
       }
-    } else {
-      video.src = playUrl
+
+      video.play().catch(() => {})
+
+      // Black screen watchdog: if playing but no video frames after 8s, advance
+      if (watchdog) clearInterval(watchdog)
+      let noFrameSince = 0
+      watchdog = setInterval(() => {
+        if (cancelled) return
+        if (video.paused || video.ended || video.readyState < 2) { noFrameSince = 0; return }
+        if (video.videoWidth > 0) { noFrameSince = 0; return }
+        noFrameSince += 1000
+        if (noFrameSince >= 8000) {
+          console.log(`[Player] black screen on ${attempt.label}, advancing to next source`)
+          trySource(idx + 1)
+        }
+      }, 1000)
+
+      // Also catch native video errors
+      const onVidError = () => {
+        if (cancelled) return
+        const code = video.error?.code
+        console.log(`[Player] video error on ${attempt.label}, code=${code}, advancing`)
+        trySource(idx + 1)
+      }
+      video.addEventListener('error', onVidError, { once: true })
     }
 
-    video.play().catch(() => { /* autoplay may be blocked */ })
+    trySource(0)
 
     return () => {
+      cancelled = true
+      if (watchdog) clearInterval(watchdog)
       hlsRef.current?.destroy()
       hlsRef.current = null
     }

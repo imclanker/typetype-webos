@@ -25,8 +25,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback((token: string) => {
     client.setToken(token)
-    if (instanceUrl) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ instanceUrl, token }))
+    const storedInstance = instanceUrl || localStorage.getItem(INSTANCE_KEY)
+    if (storedInstance) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ instanceUrl: storedInstance, token }))
     }
     client.me().then((profile: UserProfileDto) => {
       setState({ type: 'signedIn', profile: { name: profile.publicUsername, avatarUrl: profile.avatarUrl } })
